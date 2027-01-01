@@ -1,0 +1,30 @@
+name: Build
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: 7z x BrowserBersih.zip -y
+      - run: curl -fsSL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts -o core/hosts.txt
+      - run: cargo test -p adcore && cargo build --release -p browser-windows
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-exe, path: target/release/browser-windows.exe }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: 7z x BrowserBersih.zip -y
+      - run: curl -fsSL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts -o core/hosts.txt
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi && cargo install cargo-ndk
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a -t armeabi-v7a -o android/app/src/main/jniLibs build --release -p adcore
+        env: { CARGO_TERM_COLOR: never }
+      - run: gradle -p android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: android-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        
